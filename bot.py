@@ -6,6 +6,9 @@ from discord.ext import commands
 MAIN_GUILD_ID = 1583494247942983753
 MAIN_GUILD = discord.Object(id=MAIN_GUILD_ID)
 
+ACK_GUILD_ID = int(os.getenv("ACK_GUILD_ID", "1566960135606112378"))
+ACK_CHANNEL_ID = int(os.getenv("ACK_CHANNEL_ID", "1586142469287051455"))
+
 ANNOUNCEMENTS_CHANNEL_ID = int(os.getenv("ANNOUNCEMENTS_CHANNEL_ID", "1583583741358383125"))
 DRAFT_CHANNEL_ID = int(os.getenv("DRAFT_CHANNEL_ID", "1585824833969856532"))
 INTEL_LOG_CHANNEL_ID = int(os.getenv("INTEL_LOG_CHANNEL_ID", "0"))
@@ -72,6 +75,28 @@ class IntelAckView(discord.ui.View):
         button.label = "تم تأكيد السرية ✓"
         await interaction.response.edit_message(view=self)
         await interaction.followup.send("تم تسجيل استلامك وتعهدك بالسرية.", ephemeral=True)
+
+        log_channel = await get_channel_safe(ACK_CHANNEL_ID)
+        if isinstance(log_channel, discord.TextChannel):
+            embed = discord.Embed(
+                title="✅ MIRD // DM ACKNOWLEDGEMENT",
+                color=discord.Color.green(),
+                timestamp=discord.utils.utcnow(),
+            )
+            embed.add_field(
+                name="العضو",
+                value=f"{interaction.user} (`{interaction.user.id}`)",
+                inline=False,
+            )
+            if interaction.message and interaction.message.embeds:
+                title = interaction.message.embeds[0].title or "MIRD Directive"
+                embed.add_field(name="الرسالة", value=title, inline=False)
+            if ACK_GUILD_ID:
+                embed.set_footer(text=f"Archive Guild: {ACK_GUILD_ID}")
+            try:
+                await log_channel.send(embed=embed)
+            except Exception as e:
+                print(f"Failed to send ACK log to {ACK_CHANNEL_ID}: {e}")
 
 
 # ================= أمر النشر القديم =================
