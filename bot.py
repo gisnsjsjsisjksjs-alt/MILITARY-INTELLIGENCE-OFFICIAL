@@ -73,8 +73,23 @@ class IntelAckView(discord.ui.View):
     async def ack(self, interaction: discord.Interaction, button: discord.ui.Button):
         button.disabled = True
         button.label = "تم تأكيد السرية ✓"
-        await interaction.response.edit_message(view=self)
-        await interaction.followup.send("تم تسجيل استلامك وتعهدك بالسرية.", ephemeral=True)
+
+        try:
+            if not interaction.response.is_done():
+                await interaction.response.edit_message(view=self)
+            elif interaction.message:
+                await interaction.message.edit(view=self)
+        except discord.NotFound:
+            pass
+        except Exception as e:
+            print(f"ACK edit error: {e}")
+
+        try:
+            await interaction.followup.send("تم تسجيل استلامك وتعهدك بالسرية.", ephemeral=True)
+        except discord.NotFound:
+            pass
+        except Exception as e:
+            print(f"ACK followup error: {e}")
 
         log_channel = await get_channel_safe(ACK_CHANNEL_ID)
         if isinstance(log_channel, discord.TextChannel):
@@ -95,6 +110,7 @@ class IntelAckView(discord.ui.View):
                 embed.set_footer(text=f"Archive Guild: {ACK_GUILD_ID}")
             try:
                 await log_channel.send(embed=embed)
+                print(f"ACK log sent to {ACK_CHANNEL_ID} for user {interaction.user.id}")
             except Exception as e:
                 print(f"Failed to send ACK log to {ACK_CHANNEL_ID}: {e}")
 
