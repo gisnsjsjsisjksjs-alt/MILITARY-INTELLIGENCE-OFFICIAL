@@ -61,6 +61,35 @@ def build_mird_embed(title: str, body: str) -> discord.Embed:
     return embed
 
 
+def build_next_steps_embed(source_title: str) -> discord.Embed:
+    upper_title = source_title.upper()
+
+    if "CREDENTIAL" in upper_title or "COC" in upper_title:
+        return discord.Embed(
+            title="🛡️ MIRD // الخطوات التالية للتدريب",
+            description=(
+                "تم إتلاف الرسالة السابقة وتسجيل تأكيدك.\n\n"
+                "**المطلوب منك الآن:**\n"
+                "1. جهّز نفسك قبل الموعد المحدد بـ 10 دقائق.\n"
+                "2. التزم بالصمت اللاسلكي ولا تذكر اسم الدورة في أي شات عام.\n"
+                "3. انتظر استدعاء الضابط المسؤول أو تعليمات الدخول المباشرة."
+            ),
+            color=discord.Color.from_rgb(212, 175, 55),
+        )
+
+    return discord.Embed(
+        title="🕶️ MIRD // الخطوات التالية بعد التأكيد",
+        description=(
+            "تم إتلاف دعوة الـ Handpick وتسجيل تعهدك بالسرية.\n\n"
+            "**المطلوب منك الآن:**\n"
+            "1. لا تفتح أي نقاش أو تلميح عن الاختيار في السيرفر العام.\n"
+            "2. ابقَ متاحاً للرد على ضابط المخابرات عند بدء الفرز.\n"
+            "3. أي محاولة تسريب أو تصوير ستُلغي ترشيحك فوراً."
+        ),
+        color=discord.Color.from_rgb(35, 165, 90),
+    )
+
+
 class IntelAckView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -71,45 +100,51 @@ class IntelAckView(discord.ui.View):
         custom_id="mird_dm_ack",
     )
     async def ack(self, interaction: discord.Interaction, button: discord.ui.Button):
-        button.disabled = True
-        button.label = "تم تأكيد السرية ✓"
+        source_title = "MIRD Directive"
+        if interaction.message and interaction.message.embeds:
+            source_title = interaction.message.embeds[0].title or source_title
 
         try:
             if not interaction.response.is_done():
-                await interaction.response.edit_message(view=self)
-            elif interaction.message:
-                await interaction.message.edit(view=self)
+                await interaction.response.defer()
         except discord.NotFound:
             pass
         except Exception as e:
-            print(f"ACK edit error: {e}")
+            print(f"ACK defer error: {e}")
 
+        # 1. حذف الرسالة الأصلية بعد التأكيد
+        if interaction.message:
+            try:
+                await interaction.message.delete()
+            except discord.NotFound:
+                pass
+            except Exception as e:
+                print(f"ACK delete message error: {e}")
+
+        # 2. إرسال رسالة التعليمات التالية للعضو
         try:
-            await interaction.followup.send("تم تسجيل استلامك وتعهدك بالسرية.", ephemeral=True)
-        except discord.NotFound:
-            pass
+            await interaction.user.send(embed=build_next_steps_embed(source_title))
         except Exception as e:
-            print(f"ACK followup error: {e}")
+            print(f"ACK next-steps DM error: {e}")
 
+        # 3. إرسال السجل إلى سيرفر الأرشيف
         log_channel = await get_channel_safe(ACK_CHANNEL_ID)
         if isinstance(log_channel, discord.TextChannel):
-            embed = discord.Embed(
-                title="✅ MIRD // DM ACKNOWLEDGEMENT",
+            log_embed = discord.Embed(
+                title="✅ MIRD // DM ACKNOWLEDGED & PURGED",
                 color=discord.Color.green(),
                 timestamp=discord.utils.utcnow(),
             )
-            embed.add_field(
+            log_embed.add_field(
                 name="العضو",
                 value=f"{interaction.user} (`{interaction.user.id}`)",
                 inline=False,
             )
-            if interaction.message and interaction.message.embeds:
-                title = interaction.message.embeds[0].title or "MIRD Directive"
-                embed.add_field(name="الرسالة", value=title, inline=False)
+            log_embed.add_field(name="الرسالة", value=source_title, inline=False)
             if ACK_GUILD_ID:
-                embed.set_footer(text=f"Archive Guild: {ACK_GUILD_ID}")
+                log_embed.set_footer(text=f"Archive Guild: {ACK_GUILD_ID}")
             try:
-                await log_channel.send(embed=embed)
+                await log_channel.send(embed=log_embed)
                 print(f"ACK log sent to {ACK_CHANNEL_ID} for user {interaction.user.id}")
             except Exception as e:
                 print(f"Failed to send ACK log to {ACK_CHANNEL_ID}: {e}")
